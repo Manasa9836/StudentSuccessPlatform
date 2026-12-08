@@ -1,9 +1,7 @@
-
 import streamlit as st
 from supabase import create_client
 from groq import Groq
 import requests
-import json
 
 # Page configuration
 st.set_page_config(
@@ -22,6 +20,24 @@ def connect_supabase():
 
 try:
     supabase = connect_supabase()
+    # LOAD SAVED INTERNSHIP PROFILE
+    student_id = st.session_state.get("internship_student_id")
+    internship_profile = {}
+
+    if student_id:
+        try:
+            response = (
+                supabase.table("internship_profiles")
+                .select("*")
+                .eq("student_id", student_id)
+                .execute()
+            )
+
+            if response.data:
+                internship_profile = response.data[0]
+
+        except Exception as e:
+            st.warning(f"Unable to load internship profile: {e}")
 
     # Fetch database records
     internships = supabase.table("internships").select("*").execute().data
@@ -39,32 +55,219 @@ st.sidebar.markdown("---")
 page = st.sidebar.radio(
     "Navigation",
     [
+        "My Profile",
         "Dashboard",
         "View Internships",
         "Live Internship Search",
-        "Skill-Based Recommendations",
         "Resume-Based Matching",
-        "AI Career Guidance",
-        "AI Mock Interview",
-        "Student Progress Dashboard",
-        "AI Study Planner",
+        "Skill-Based Recommendations",
         "Add Internship",
-        "Application Tracker",
         "AI Assistant"
-    ]
+    ],
+    index=0
 )
 
 st.sidebar.markdown("---")
 st.sidebar.caption("Student Success Platform")
 
 
+# MY PROFILE
+if page == "My Profile":
+
+    st.title("👤 My Internship Profile")
+    st.write("Create and manage your personal internship profile.")
+    st.markdown("---")
+
+    # Student identification
+    st.subheader("Student Identification")
+
+    entered_id = st.text_input(
+        "Enter your Student ID",
+        key="internship_student_id_input",
+        placeholder="Enter your unique Student ID"
+    )
+
+    if st.button("Continue to My Profile"):
+
+        if not entered_id.strip():
+            st.warning("Please enter your Student ID.")
+
+        else:
+            st.session_state["internship_student_id"] = entered_id.strip()
+            st.rerun()
+
+    # Load profile after student identification
+    if "internship_student_id" in st.session_state:
+
+        student_id = st.session_state["internship_student_id"]
+
+        st.success(f"Student ID: {student_id}")
+
+        try:
+            response = (
+                supabase.table("internship_profiles")
+                .select("*")
+                .eq("student_id", student_id)
+                .execute()
+            )
+
+            profile = response.data[0] if response.data else {}
+
+            if profile:
+                st.info("Your existing profile has been loaded.")
+            else:
+                st.info("Welcome! Please create your internship profile.")
+
+            st.markdown("---")
+            st.subheader("Personal Information")
+
+            with st.form("internship_profile_form"):
+
+                full_name = st.text_input(
+                    "Full Name",
+                    value=profile.get("full_name") or ""
+                )
+
+                email = st.text_input(
+                    "Email Address",
+                    value=profile.get("email") or ""
+                )
+
+                phone = st.text_input(
+                    "Phone Number",
+                    value=profile.get("phone") or ""
+                )
+
+                college = st.text_input(
+                    "College Name",
+                    value=profile.get("college") or ""
+                )
+
+                department = st.text_input(
+                    "Department",
+                    value=profile.get("department") or ""
+                )
+
+                graduation_year = st.number_input(
+                    "Graduation Year",
+                    min_value=2025,
+                    max_value=2040,
+                    value=int(profile.get("graduation_year") or 2028)
+                )
+
+                st.markdown("---")
+                st.subheader("Professional Information")
+
+                skills = st.text_area(
+                    "Technical Skills",
+                    value=", ".join(profile.get("skills") or []),
+                    placeholder="Python, Java, SQL, HTML"
+                )
+
+                preferred_roles = st.text_area(
+                    "Preferred Internship Roles",
+                    value=", ".join(profile.get("preferred_roles") or []),
+                    placeholder="Python Developer, AI/ML Intern"
+                )
+
+                resume_url = st.text_input(
+                    "Resume URL",
+                    value=profile.get("resume_url") or "",
+                    placeholder="Paste your resume link"
+                )
+
+                save_profile = st.form_submit_button(
+                    "💾 Save Profile",
+                    use_container_width=True
+                )
+
+                if save_profile:
+
+                    if not full_name.strip():
+                        st.error("Please enter your full name.")
+
+                    else:
+
+                        profile_data = {
+                            "student_id": student_id,
+                            "full_name": full_name.strip(),
+                            "email": email.strip(),
+                            "phone": phone.strip(),
+                            "college": college.strip(),
+                            "department": department.strip(),
+                            "graduation_year": int(graduation_year),
+                            "skills": [
+                                s.strip()
+                                for s in skills.split(",")
+                                if s.strip()
+                            ],
+                            "preferred_roles": [
+                                r.strip()
+                                for r in preferred_roles.split(",")
+                                if r.strip()
+                            ],
+                            "resume_url": resume_url.strip()
+                        }
+
+                        try:
+                            supabase.table(
+                                "internship_profiles"
+                            ).upsert(
+                                profile_data,
+                                on_conflict="student_id"
+                            ).execute()
+
+                            st.success(
+                                "Your internship profile was saved successfully! 🎉"
+                            )
+
+                            st.rerun()
+
+                        except Exception as e:
+                            st.error(f"Profile saving failed: {e}")
+
+            # Display saved profile
+            if profile:
+
+                st.markdown("---")
+                st.subheader("📋 Your Saved Profile")
+
+                st.write("**Name:**", profile.get("full_name"))
+                st.write("**Email:**", profile.get("email"))
+                st.write("**Phone:**", profile.get("phone"))
+                st.write("**College:**", profile.get("college"))
+                st.write("**Department:**", profile.get("department"))
+                st.write(
+                    "**Graduation Year:**",
+                    profile.get("graduation_year")
+                )
+                st.write(
+                    "**Skills:**",
+                    ", ".join(profile.get("skills") or [])
+                )
+                st.write(
+                    "**Preferred Roles:**",
+                    ", ".join(profile.get("preferred_roles") or [])
+                )
+                st.write("**Resume URL:**", profile.get("resume_url"))
+
+        except Exception as e:
+            st.error(f"Unable to load profile: {e}")
+
+
+
 # Dashboard
 if page == "Dashboard":
+    if internship_profile:
+        st.success(
+            f"Welcome back, {internship_profile.get('full_name')}!"
+        )
 
     st.title("🎓 Internship Agent Dashboard")
     st.write("Welcome! Manage your internships and applications here.")
 
     st.markdown("---")
+
 
     # Statistics
     col1, col2, col3 = st.columns(3)
@@ -86,13 +289,6 @@ if page == "Dashboard":
             1 for app in applications
             if app.get("status") == "Selected"
         )
-
-        st.metric(
-            "Selected Applications",
-            selected
-        )
-
-    st.markdown("---")
 
     st.subheader("Recent Internship Opportunities")
 
@@ -118,347 +314,309 @@ if page == "Dashboard":
 
 # Other pages - we'll build these next
 
+
 elif page == "View Internships":
 
     st.title("💼 Available Internships")
-    st.write("Explore internship opportunities stored in our database.")
+    st.write("Explore internships based on your saved profile.")
+
+    # Load saved profile details
+    saved_name = internship_profile.get("full_name", "Student")
+    saved_roles = internship_profile.get("preferred_roles") or []
+
+    st.success(f"Welcome, {saved_name}!")
+
+    if saved_roles:
+        st.subheader("🎯 Your Preferred Roles")
+        st.write(", ".join(saved_roles))
+    else:
+        st.info("Add your preferred roles in My Profile.")
 
     st.markdown("---")
 
-    # Refresh button
     if st.button("🔄 Refresh Internships"):
         st.rerun()
 
-    # Fetch latest internship records
     try:
-        response = supabase.table("internships").select("*").order(
-            "created_at", desc=True
-        ).execute()
+        response = (
+            supabase.table("internships")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
 
-        internship_list = response.data
+        internship_list = response.data or []
 
-        if internship_list:
+        if not internship_list:
+            st.info("No internships available in the database yet.")
 
-            st.success(f"{len(internship_list)} internships found!")
+        else:
+            st.success(
+                f"{len(internship_list)} internships available!"
+            )
+
+            # Show matching internships first
+            matching = []
+            other_internships = []
 
             for item in internship_list:
 
-                with st.container(border=True):
+                role_text = str(
+                    item.get("role", "")
+                ).lower()
 
-                    st.subheader(
-                        f"🏢 {item.get('company_name', 'Company')}"
-                    )
+                is_match = any(
+                    preferred_role.lower().strip() in role_text
+                    or role_text in preferred_role.lower().strip()
+                    for preferred_role in saved_roles
+                    if preferred_role.strip()
+                )
 
-                    st.write(
-                        "**Role:**",
-                        item.get("role", "Not specified")
-                    )
+                if is_match:
+                    matching.append(item)
+                else:
+                    other_internships.append(item)
 
-                    st.write(
-                        "**Location:**",
-                        item.get("location") or "Not specified"
-                    )
+            if matching:
+                st.subheader("⭐ Recommended For You")
 
-                    st.write(
-                        "**Internship Type:**",
-                        item.get("internship_type") or "Not specified"
-                    )
+                for item in matching:
+                    with st.container(border=True):
 
-                    st.write(
-                        "**Skills Required:**",
-                        item.get("skills") or "Not specified"
-                    )
-
-                    st.write(
-                        "**Stipend:**",
-                        item.get("stipend") or "Not specified"
-                    )
-
-                    apply_url = item.get("apply_url")
-
-                    if apply_url:
-                        st.link_button(
-                            "Apply Now ↗",
-                            apply_url
+                        st.subheader(
+                            item.get("company_name") or "Company"
                         )
-                    else:
-                        st.info("Application link not available.")
 
-        else:
-            st.warning(
-                "No internships available. "
-                "Please add an internship first."
-            )
+                        st.write("**Role:**", item.get("role", "Not specified"))
+                        st.write("**Location:**", item.get("location") or "Not specified")
+                        st.write("**Type:**", item.get("internship_type") or "Not specified")
+                        st.write("**Stipend:**", item.get("stipend") or "Not specified")
+
+                        apply_url = item.get("apply_url")
+
+                        if apply_url:
+                            st.link_button("Apply Now ↗", apply_url)
+
+            if other_internships:
+                st.markdown("---")
+                st.subheader("📋 Other Available Internships")
+
+                for item in other_internships:
+                    with st.container(border=True):
+
+                        st.subheader(
+                            item.get("company_name") or "Company"
+                        )
+
+                        st.write("**Role:**", item.get("role", "Not specified"))
+                        st.write("**Location:**", item.get("location") or "Not specified")
+                        st.write("**Type:**", item.get("internship_type") or "Not specified")
+                        st.write("**Stipend:**", item.get("stipend") or "Not specified")
+
+                        apply_url = item.get("apply_url")
+
+                        if apply_url:
+                            st.link_button("Apply Now ↗", apply_url)
 
     except Exception as e:
         st.error(f"Unable to load internships: {e}")
 
+
+
 elif page == "Live Internship Search":
 
     st.title("🌐 Live Internship Search")
-    st.write("Find internship opportunities using JSearch.")
+    st.write("Internships selected automatically using your saved preferred roles.")
 
-    role = st.text_input(
-        "Enter internship role",
-        placeholder="Example: Python Developer"
-    )
+    # Get roles from the saved Internship Profile
+    saved_roles = internship_profile.get("preferred_roles") or []
 
-    location = st.text_input(
-        "Enter location",
-        value="Bengaluru"
-    )
+    if not saved_roles:
+        st.warning("No preferred roles found. Please add roles in My Profile.")
 
-    remote_only = st.checkbox("Remote internships only")
+    else:
+        st.subheader("🎯 Your Saved Preferred Roles")
 
-    if st.button("🔍 Search Internships"):
+        for role in saved_roles:
+            st.write("•", role)
 
-        if not role.strip() or not location.strip():
-            st.warning("Please enter both role and location.")
+        st.markdown("---")
 
-        else:
+        location = st.text_input(
+            "Location",
+            value="Bengaluru",
+            key="live_search_location"
+        )
+
+        remote_only = st.checkbox(
+            "Remote internships only",
+            key="live_remote_only"
+        )
+
+        # Identify the current search settings
+        search_key = (
+            tuple(saved_roles),
+            location.strip(),
+            remote_only
+        )
+
+        # Search automatically on first visit or when refreshed
+        if (
+                "live_search_key" not in st.session_state
+                or st.session_state.live_search_key != search_key
+                or st.session_state.get("refresh_live_search", False)
+        ):
+
+            st.session_state.refresh_live_search = False
+            all_jobs = []
+            seen_jobs = set()
+
+            headers = {
+                "X-RapidAPI-Key": st.secrets["RAPIDAPI_KEY"],
+                "X-RapidAPI-Host": st.secrets["RAPIDAPI_HOST"]
+            }
+
             try:
-                headers = {
-                    "X-RapidAPI-Key": st.secrets["RAPIDAPI_KEY"],
-                    "X-RapidAPI-Host": st.secrets["RAPIDAPI_HOST"]
-                }
+                with st.spinner("Finding internships for your saved roles..."):
 
-                params = {
-                    "query": f"{role} internship in {location}",
-                    "num_pages": "1",
-                    "country": "in",
-                    "date_posted": "all"
-                }
+                    for role in saved_roles:
 
-                with st.spinner("Searching live internships..."):
+                        params = {
+                            "query": f"{role} internship in {location}",
+                            "num_pages": "1",
+                            "country": "in",
+                            "date_posted": "all"
+                        }
 
-                    response = requests.get(
-                        "https://jsearch.p.rapidapi.com/search-v2",
-                        headers=headers,
-                        params=params,
-                        timeout=30
-                    )
+                        if remote_only:
+                            params["remote_jobs_only"] = "true"
 
-                    response.raise_for_status()
+                        response = requests.get(
+                            "https://jsearch.p.rapidapi.com/search-v2",
+                            headers=headers,
+                            params=params,
+                            timeout=30
+                        )
 
-                    result = response.json()
+                        response.raise_for_status()
 
-                    api_data = result.get("data", {})
+                        result = response.json()
+                        api_data = result.get("data", {})
 
-                    if isinstance(api_data, dict):
-                        st.session_state.live_jobs = api_data.get("jobs", [])
-                    else:
-                        st.session_state.live_jobs = api_data
+                        if isinstance(api_data, dict):
+                            jobs = api_data.get("jobs", [])
+                        else:
+                            jobs = api_data or []
 
-                    st.success(
-                        f"Found {len(st.session_state.live_jobs)} internship listings!"
-                    )
-                st.success(
-                    f"Found {len(st.session_state.live_jobs)} listings!"
-                )
+                        for job in jobs:
+                            job_id = job.get("job_id")
+
+                            if job_id and job_id not in seen_jobs:
+                                seen_jobs.add(job_id)
+                                all_jobs.append(job)
+
+                    st.session_state.live_jobs = all_jobs
+                    st.session_state.live_search_key = search_key
 
             except Exception as e:
-                st.error(f"Search error: {e}")
+                st.error(f"Internship search failed: {e}")
 
-    # Display search results
-    if "live_jobs" in st.session_state:
+        if st.button("🔄 Refresh Internships"):
+            st.session_state.refresh_live_search = True
+            st.rerun()
 
-        jobs = st.session_state.live_jobs
+        # Display internships
+        jobs = st.session_state.get("live_jobs", [])
+
+        st.markdown("---")
+        st.subheader("💼 Matching Internship Opportunities")
 
         if not jobs:
-            st.info("No matching internships found. Try another search.")
-
-        for index, job in enumerate(jobs):
-
-            company = job.get("employer_name") or "Company not specified"
-
-            job_role = job.get("job_title") or "Internship"
-
-            job_location = (
-                    job.get("job_city") or "Unknown city"
-            )
-
-            if job.get("job_state"):
-                job_location += ", " + job.get("job_state")
-
-            job_type = job.get("job_employment_type") or "Internship"
-
-            salary = job.get("job_min_salary") or "Not disclosed"
-
-            apply_link = job.get("job_apply_link") or ""
-
-            posted = job.get("job_posted_at") or "Not specified"
-
-            description = job.get("job_description") or "No description available."
-
-            with st.container(border=True):
-
-                st.subheader(job_role)
-                st.write("🏢 Company:", company)
-                st.write("📍 Location:", job_location)
-                st.write("💼 Type:", job_type)
-                st.write("💰 Salary:", salary)
-                st.write("📅 Posted:", posted)
-
-                with st.expander("View job description"):
-                    st.write(description[:2000])
-
-                if apply_link:
-                    st.link_button("Apply Now", apply_link)
-
-                if st.button(
-                        "💾 Save Internship",
-                        key=f"save_live_{job.get('job_id', index)}"
-                ):
-
-                    try:
-                        # Check whether this internship already exists
-                        existing = (
-                            supabase.table("internships")
-                            .select("id")
-                            .eq("apply_url", apply_link)
-                            .limit(1)
-                            .execute()
-                        )
-
-                        if apply_link and existing.data:
-                            st.warning("⚠️ This internship is already saved!")
-
-                        else:
-                            supabase.table("internships").insert({
-                                "company_name": company,
-                                "role": job_role,
-                                "location": job_location,
-                                "internship_type": job_type,
-                                "skills": "See job description",
-                                "stipend": str(salary),
-                                "apply_url": apply_link,
-                                "source": "JSearch"
-                            }).execute()
-
-                            st.success("✅ Internship saved successfully!")
-
-                    except Exception as e:
-                        st.error(f"Could not save internship: {e}")
-elif page == "Skill-Based Recommendations":
-
-    st.title("🎯 Skill-Based Internship Recommendations")
-    st.write("Find internships that match your skills.")
-
-    student_skills = st.text_input(
-        "Enter your skills (comma-separated)",
-        placeholder="Example: Python, Java, SQL, Machine Learning"
-    )
-
-    if st.button("Find Matching Internships"):
-
-        if not student_skills.strip():
-            st.warning("Please enter at least one skill.")
+            st.info("No matching internships found. Try refreshing later.")
 
         else:
-            try:
-                response = (
-                    supabase.table("internships")
-                    .select("*")
-                    .execute()
-                )
+            st.success(f"{len(jobs)} internship opportunities found!")
 
-                internships = response.data
+            for index, job in enumerate(jobs):
 
-                if not internships:
-                    st.info("No internships available in the database yet.")
+                company = job.get("employer_name") or "Company not specified"
+                job_role = job.get("job_title") or "Internship"
 
-                else:
-                    skills_list = [
-                        skill.strip().lower()
-                        for skill in student_skills.split(",")
-                        if skill.strip()
-                    ]
+                job_location = job.get("job_city") or "Unknown city"
 
-                    matches = []
+                if job.get("job_state"):
+                    job_location += ", " + job.get("job_state")
 
-                    for internship in internships:
+                job_type = job.get("job_employment_type") or "Internship"
+                salary = job.get("job_min_salary") or "Not disclosed"
+                apply_link = job.get("job_apply_link") or ""
+                posted = job.get("job_posted_at") or "Not specified"
+                description = job.get("job_description") or "No description available."
 
-                        internship_text = (
-                            str(internship.get("role", "")) + " " +
-                            str(internship.get("skills", "")) + " " +
-                            str(internship.get("company_name", ""))
-                        ).lower()
+                with st.container(border=True):
 
-                        matched_skills = [
-                            skill for skill in skills_list
-                            if skill in internship_text
-                        ]
+                    st.subheader(job_role)
+                    st.write("🏢 Company:", company)
+                    st.write("📍 Location:", job_location)
+                    st.write("💼 Type:", job_type)
+                    st.write("💰 Salary:", salary)
+                    st.write("📅 Posted:", posted)
 
-                        if matched_skills:
-                            percentage = round(
-                                len(matched_skills) / len(skills_list) * 100
+                    with st.expander("View job description"):
+                        st.write(description[:2000])
+
+                    if apply_link:
+                        st.link_button("Apply Now ↗", apply_link)
+
+                    if st.button(
+                            "💾 Save Internship",
+                            key=f"save_live_{job.get('job_id', index)}"
+                    ):
+
+                        try:
+                            existing = (
+                                supabase.table("internships")
+                                .select("id")
+                                .eq("apply_url", apply_link)
+                                .limit(1)
+                                .execute()
                             )
 
-                            matches.append(
-                                (internship, matched_skills, percentage)
-                            )
+                            if apply_link and existing.data:
+                                st.warning("This internship is already saved!")
 
-                    if matches:
-                        matches.sort(
-                            key=lambda item: item[2],
-                            reverse=True
-                        )
+                            else:
+                                supabase.table("internships").insert({
+                                    "company_name": company,
+                                    "role": job_role,
+                                    "location": job_location,
+                                    "internship_type": job_type,
+                                    "skills": "See job description",
+                                    "stipend": str(salary),
+                                    "apply_url": apply_link,
+                                    "source": "JSearch"
+                                }).execute()
 
-                        st.success(
-                            f"Found {len(matches)} matching internships!"
-                        )
+                                st.success("Internship saved successfully!")
 
-                        for internship, matched_skills, percentage in matches:
-
-                            st.subheader(
-                                internship.get("company_name", "Company")
-                            )
-
-                            st.write(
-                                "**Role:**",
-                                internship.get("role", "Not specified")
-                            )
-
-                            st.write(
-                                "**Location:**",
-                                internship.get("location", "Not specified")
-                            )
-
-                            st.write(
-                                "**Matched skills:**",
-                                ", ".join(matched_skills)
-                            )
-
-                            st.progress(percentage / 100)
-
-                            st.write(f"**Skill match: {percentage}%**")
-
-                            apply_url = internship.get("apply_url", "")
-
-                            if apply_url:
-                                st.link_button("Apply Now", apply_url)
-
-                            st.divider()
-
-                    else:
-                        st.info(
-                            "No matching internships found. "
-                            "Try entering different skills."
-                        )
-
-            except Exception as e:
-                st.error(f"Could not load recommendations: {e}")
+                        except Exception as e:
+                            st.error(f"Could not save internship: {e}")
 
 
 elif page == "Resume-Based Matching":
+    # Load skills from saved internship profile
+    if internship_profile:
+        saved_skills = internship_profile.get("skills") or []
 
-    import json
-    import re
-    from pypdf import PdfReader
-    from groq import Groq
+        st.subheader("Your Saved Skills")
+        st.write(", ".join(saved_skills) if saved_skills else "No skills added yet.")
+    else:
+        saved_skills = []
+        st.info("Please complete your Internship Profile first.")
 
-    st.title("🤖 AI-Powered Resume Analysis")
-    st.write("Upload your resume to receive AI-powered internship recommendations.")
+    st.title("📄 Resume-Based Internship Matching")
+
+    st.write("Upload your resume to find suitable internships.")
 
     uploaded_file = st.file_uploader(
         "Upload your resume (PDF)",
@@ -467,857 +625,234 @@ elif page == "Resume-Based Matching":
 
     if uploaded_file is not None:
 
-        if st.button("Analyze My Resume"):
+        from pypdf import PdfReader
 
-            with st.spinner("AI is analyzing your resume..."):
+        reader = PdfReader(uploaded_file)
 
-                try:
-                    # Extract resume text
-                    reader = PdfReader(uploaded_file)
-                    resume_text = ""
+        resume_text = ""
 
-                    for pdf_page in reader.pages:
-                        resume_text += pdf_page.extract_text() or ""
+        for page_content in reader.pages:
+            resume_text += page_content.extract_text() or ""
 
-                    if not resume_text.strip():
-                        st.warning("No readable text found in this PDF.")
+        if resume_text.strip():
 
-                    else:
-                        # Remove common contact details before sending to AI
-                        safe_text = re.sub(
-                            r'\S+@\S+\.\S+',
-                            '[EMAIL REDACTED]',
-                            resume_text
-                        )
+            st.success("Resume uploaded and text extracted!")
 
-                        safe_text = re.sub(
-                            r'\+?\d[\d\s()-]{8,}\d',
-                            '[PHONE REDACTED]',
-                            safe_text
-                        )
+            with st.expander("View extracted resume text"):
+                st.write(resume_text)
 
-                        safe_text = re.sub(
-                            r'https?://\S+|www\.\S+',
-                            '[LINK REDACTED]',
-                            safe_text
-                        )
+            skills_database = [
+                "python", "java", "c", "c++",
+                "sql", "html", "css", "javascript",
+                "machine learning", "data science",
+                "artificial intelligence", "react",
+                "django", "flask", "communication",
+                "problem solving", "git", "cloud computing"
+            ]
 
-                        # Load internships from Supabase
-                        result = (
-                            supabase.table("internships")
-                            .select("*")
-                            .limit(30)
-                            .execute()
-                        )
+            resume_lower = resume_text.lower()
 
-                        internships = result.data or []
+            extracted_skills = [
+                skill for skill in skills_database
+                if skill in resume_lower
+            ]
 
-                        if not internships:
-                            st.warning(
-                                "No internships found in Supabase. "
-                                "Add some internships first."
-                            )
+            st.subheader("🎯 Skills Found in Your Resume")
 
-                        else:
-                            # Prepare internship information
-                            internship_data = []
+            if extracted_skills:
 
-                            for i, job in enumerate(internships):
-                                internship_data.append({
-                                    "id": i,
-                                    "company": job.get("company_name", ""),
-                                    "role": job.get("role", ""),
-                                    "location": job.get("location", ""),
-                                    "skills": job.get("skills", ""),
-                                    "apply_url": job.get("apply_url", "")
-                                })
+                st.write(", ".join(extracted_skills))
 
-                            # Connect to Groq
-                            client = Groq(
-                                api_key=st.secrets["GROQ_API_KEY"]
-                            )
-
-                            prompt = f"""
-You are an AI internship career advisor.
-
-Analyze the resume and internship database.
-
-RESUME:
-{safe_text[:12000]}
-
-AVAILABLE INTERNSHIPS:
-{json.dumps(internship_data)}
-
-Tasks:
-1. Identify the student's technical skills.
-2. Identify education information.
-3. Identify projects.
-4. Identify experience, if available.
-5. Recommend the best matching internships.
-6. Give a match percentage from 0 to 100 based on
-   actual alignment between the resume and internship.
-7. Explain why each recommended internship matches.
-8. Suggest missing skills the student could learn.
-
-Return ONLY valid JSON in this format:
-
-{{
-  "skills": ["Python", "SQL"],
-  "education": ["Degree information"],
-  "projects": ["Project information"],
-  "experience": ["Experience information"],
-  "missing_skills": ["Skill 1"],
-  "recommendations": [
-    {{
-      "internship_id": 0,
-      "match_percentage": 85,
-      "reason": "Explanation of the match"
-    }}
-  ]
-}}
-
-Only recommend internships from the supplied database.
-Do not invent qualifications or experience.
-"""
-
-                            response = client.chat.completions.create(
-                                model="openai/gpt-oss-20b",
-                                messages=[
-                                    {
-                                        "role": "user",
-                                        "content": prompt + "\nReturn only a valid JSON object. Do not include Markdown."
-                                    }
-                                ],
-                                temperature=0.2,
-                                response_format={"type": "json_object"}
-                            )
-
-                            ai_result = response.choices[0].message.content
-
-                            if not ai_result:
-                                raise ValueError("AI returned an empty response.")
-
-                            analysis = json.loads(ai_result)
-
-                            # Display analysis
-                            st.success("Resume analysis completed!")
-
-                            st.subheader("🎯 Your Technical Skills")
-                            st.write(
-                                ", ".join(analysis.get("skills", []))
-                                or "Not identified"
-                            )
-
-                            st.subheader("🎓 Education")
-                            for item in analysis.get("education", []):
-                                st.write("• " + item)
-
-                            st.subheader("💻 Projects")
-                            for item in analysis.get("projects", []):
-                                st.write("• " + item)
-
-                            st.subheader("🏢 Experience")
-                            for item in analysis.get("experience", []):
-                                st.write("• " + item)
-
-                            st.subheader("📚 Skills to Improve")
-                            for item in analysis.get("missing_skills", []):
-                                st.write("• " + item)
-
-                            # Display recommendations
-                            st.subheader("🚀 AI Internship Recommendations")
-
-                            for recommendation in analysis.get(
-                                "recommendations", []
-                            ):
-
-                                job_id = recommendation.get("internship_id")
-
-                                if not isinstance(job_id, int):
-                                    continue
-
-                                if job_id < 0 or job_id >= len(internships):
-                                    continue
-
-                                job = internships[job_id]
-
-                                percentage = recommendation.get(
-                                    "match_percentage", 0
-                                )
-
-                                percentage = max(
-                                    0, min(100, int(percentage))
-                                )
-
-                                st.markdown("---")
-
-                                st.write(
-                                    "**Company:**",
-                                    job.get("company_name", "Unknown")
-                                )
-
-                                st.write(
-                                    "**Role:**",
-                                    job.get("role", "Not specified")
-                                )
-
-                                st.write(
-                                    "**Why this matches:**",
-                                    recommendation.get(
-                                        "reason",
-                                        "Relevant to your profile."
-                                    )
-                                )
-
-                                st.progress(percentage / 100)
-
-                                st.write(
-                                    f"**AI Match: {percentage}%**"
-                                )
-
-                                link = job.get("apply_url", "")
-
-                                if link:
-                                    st.link_button("Apply Now", link)
-
-                            if not analysis.get("recommendations"):
-                                st.info(
-                                    "AI did not find suitable matches "
-                                    "among the available internships."
-                                )
-
-                except Exception as e:
-                    st.error(f"Resume analysis failed: {e}")
-
-
-elif page == "AI Career Guidance":
-
-    st.title("🚀 AI Career Guidance")
-    st.write(
-        "Get personalized career guidance, learning roadmaps "
-        "and interview preparation using AI."
-    )
-
-    student_skills = st.text_area(
-        "Enter your current skills",
-        placeholder="Example: Python, Java, SQL, HTML"
-    )
-
-    interests = st.text_area(
-        "What are your interests?",
-        placeholder="Example: Artificial Intelligence, Web Development, Data Science"
-    )
-
-    career_goal = st.selectbox(
-        "Choose your career goal",
-        [
-            "Software Developer",
-            "AI / ML Engineer",
-            "Data Scientist",
-            "Data Analyst",
-            "Web Developer",
-            "Cloud Engineer",
-            "Cybersecurity Analyst",
-            "Not sure yet"
-        ]
-    )
-
-    experience_level = st.selectbox(
-        "Select your current level",
-        [
-            "Beginner",
-            "Intermediate",
-            "Advanced"
-        ]
-    )
-
-    if st.button("Generate My Career Roadmap"):
-
-        if not student_skills.strip() or not interests.strip():
-            st.warning(
-                "Please enter your skills and interests first."
-            )
-
-        else:
-
-            with st.spinner("AI is preparing your career roadmap..."):
-
-                try:
-                    client = Groq(
-                        api_key=st.secrets["GROQ_API_KEY"]
-                    )
-
-                    prompt = f"""
-You are an experienced AI career guidance advisor
-helping engineering students.
-
-Student Skills:
-{student_skills}
-
-Student Interests:
-{interests}
-
-Career Goal:
-{career_goal}
-
-Current Level:
-{experience_level}
-
-Prepare a personalized career guidance report with
-the following sections:
-
-1. CAREER ROLE RECOMMENDATIONS
-Suggest 3 suitable career roles and explain each.
-
-2. SKILL GAP ANALYSIS
-Explain which important skills the student should
-learn or improve.
-
-3. PERSONALIZED LEARNING ROADMAP
-Give a practical 6-month roadmap, month by month.
-
-4. PROJECT RECOMMENDATIONS
-Suggest 3 projects from beginner to advanced level.
-
-5. INTERVIEW PREPARATION
-List important technical and HR topics to prepare.
-
-6. INTERNSHIP PREPARATION
-Explain how the student can prepare for internships.
-
-7. ACTION PLAN
-Give 5 practical next steps.
-
-Use simple English.
-Be encouraging and realistic.
-Do not guarantee jobs or placements.
-Do not assume the student already knows skills
-that were not mentioned.
-"""
-
-                    response = client.chat.completions.create(
-                        model="openai/gpt-oss-20b",
-                        messages=[
-                            {
-                                "role": "user",
-                                "content": prompt
-                            }
-                        ],
-                        temperature=0.5
-                    )
-
-                    career_report = (
-                        response.choices[0].message.content
-                    )
-
-                    st.success("Your career roadmap is ready!")
-
-                    st.markdown(career_report)
-
-                except Exception as e:
-                    st.error(
-                        f"Could not generate career guidance: {e}"
-                    )
-
-
-elif page == "AI Mock Interview":
-
-    st.title("🎤 AI Mock Interview")
-    st.write("Practise interview questions and receive AI feedback.")
-
-    role = st.selectbox(
-        "Select your interview role",
-        [
-            "Python Developer",
-            "Java Developer",
-            "Software Engineer",
-            "Data Analyst",
-            "Machine Learning Engineer",
-            "Web Developer",
-            "HR Interview"
-        ]
-    )
-
-    difficulty = st.selectbox(
-        "Select difficulty",
-        ["Beginner", "Intermediate", "Advanced"]
-    )
-
-    if "mock_questions" not in st.session_state:
-        st.session_state.mock_questions = ""
-
-    if "mock_feedback" not in st.session_state:
-        st.session_state.mock_feedback = ""
-
-    if st.button("Generate Interview Questions"):
-
-        with st.spinner("AI is preparing your questions..."):
-
-            try:
-                client = Groq(
-                    api_key=st.secrets["GROQ_API_KEY"]
+                response = (
+                    supabase.table("internships")
+                    .select("*")
+                    .execute()
                 )
 
-                response = client.chat.completions.create(
-                    model="openai/gpt-oss-20b",
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": f"""
-You are a professional technical interviewer.
+                internships = response.data
+                matches = []
 
-Generate 5 interview questions for:
-Role: {role}
-Difficulty: {difficulty}
+                for internship in internships:
 
-Include a mix of conceptual and practical questions
-where appropriate.
+                    internship_text = (
+                        str(internship.get("role", "")) + " " +
+                        str(internship.get("skills", ""))
+                    ).lower()
 
-Number the questions from 1 to 5.
-Do not provide the answers.
-Use simple, clear English.
-"""
-                        }
-                    ],
-                    temperature=0.5
+                    matched = [
+                        skill for skill in extracted_skills
+                        if skill in internship_text
+                    ]
+
+                    if matched:
+                        percentage = round(
+                            len(matched) / len(extracted_skills) * 100
+                        )
+
+                        matches.append(
+                            (internship, matched, percentage)
+                        )
+
+                matches.sort(
+                    key=lambda item: item[2],
+                    reverse=True
                 )
 
-                st.session_state.mock_questions = (
-                    response.choices[0].message.content
-                )
+                st.subheader("💼 Recommended Internships")
 
-                st.session_state.mock_feedback = ""
+                if matches:
 
-            except Exception as e:
-                st.error(f"Could not generate questions: {e}")
+                    for internship, matched, percentage in matches:
 
-    if st.session_state.mock_questions:
+                        st.markdown("---")
 
-        st.subheader("📝 Your Interview Questions")
-        st.markdown(st.session_state.mock_questions)
+                        st.write(
+                            "**Company:**",
+                            internship.get("company_name", "Unknown")
+                        )
 
-        student_answers = st.text_area(
-            "Write your answers to the 5 questions",
-            height=250,
-            placeholder="Write your answers here. Number them 1 to 5."
-        )
+                        st.write(
+                            "**Role:**",
+                            internship.get("role", "Not specified")
+                        )
 
-        if st.button("Evaluate My Answers"):
+                        st.write(
+                            "**Matching Skills:**",
+                            ", ".join(matched)
+                        )
 
-            if not student_answers.strip():
-                st.warning("Please enter your answers first.")
+                        st.progress(percentage / 100)
+
+                        st.write(
+                            f"**Skill Match: {percentage}%**"
+                        )
+
+                        link = internship.get("apply_url", "")
+
+                        if link:
+                            st.link_button("Apply Now", link)
+
+                else:
+                    st.info(
+                        "No matching internships found in your database."
+                    )
 
             else:
-                with st.spinner("AI is evaluating your answers..."):
-
-                    try:
-                        client = Groq(
-                            api_key=st.secrets["GROQ_API_KEY"]
-                        )
-
-                        feedback_response = client.chat.completions.create(
-                            model="openai/gpt-oss-20b",
-                            messages=[
-                                {
-                                    "role": "user",
-                                    "content": f"""
-You are a supportive interview evaluator.
-
-Interview Role: {role}
-Difficulty: {difficulty}
-
-Questions:
-{st.session_state.mock_questions}
-
-Student Answers:
-{student_answers}
-
-Evaluate the answers and provide:
-
-1. Overall performance out of 10.
-2. Feedback for each answer.
-3. What the student did well.
-4. Areas that need improvement.
-5. Suggested better answers or key points.
-6. Three tips for the next interview.
-
-Be constructive and encouraging.
-Do not give a perfect score without evidence.
-Use simple English.
-"""
-                                }
-                            ],
-                            temperature=0.3
-                        )
-
-                        st.session_state.mock_feedback = (
-                            feedback_response.choices[0].message.content
-                        )
-
-                    except Exception as e:
-                        st.error(f"Could not evaluate answers: {e}")
-
-        if st.session_state.mock_feedback:
-            st.subheader("📊 Your Interview Feedback")
-            st.markdown(st.session_state.mock_feedback)
-
-
-elif page == "Student Progress Dashboard":
-
-    st.title("📊 Student Progress Dashboard")
-    st.write("Track your internship and career preparation progress.")
-
-    try:
-        # Fetch internship data
-        internship_response = (
-            supabase.table("internships")
-            .select("id")
-            .execute()
-        )
-
-        # Fetch application data
-        application_response = (
-            supabase.table("applications")
-            .select("*")
-            .execute()
-        )
-
-        internships = internship_response.data or []
-        applications = application_response.data or []
-
-        total_internships = len(internships)
-        total_applications = len(applications)
-
-        applied = sum(
-            1 for app in applications
-            if str(app.get("status", "")).lower() == "applied"
-        )
-
-        shortlisted = sum(
-            1 for app in applications
-            if str(app.get("status", "")).lower() == "shortlisted"
-        )
-
-        selected = sum(
-            1 for app in applications
-            if str(app.get("status", "")).lower() == "selected"
-        )
-
-        rejected = sum(
-            1 for app in applications
-            if str(app.get("status", "")).lower() == "rejected"
-        )
-
-        # Main metrics
-        st.subheader("💼 Internship Statistics")
-
-        col1, col2, col3 = st.columns(3)
-
-        col1.metric("Available Internships", total_internships)
-        col2.metric("Total Applications", total_applications)
-        col3.metric("Selected", selected)
-
-        st.divider()
-
-        st.subheader("📈 Application Status")
-
-        col1, col2, col3 = st.columns(3)
-
-        col1.metric("Applied", applied)
-        col2.metric("Shortlisted", shortlisted)
-        col3.metric("Rejected", rejected)
-
-        # Application chart
-        status_data = {
-            "Status": [
-                "Applied",
-                "Shortlisted",
-                "Selected",
-                "Rejected"
-            ],
-            "Count": [
-                applied,
-                shortlisted,
-                selected,
-                rejected
-            ]
-        }
-
-        import pandas as pd
-
-        chart_df = pd.DataFrame(status_data)
-
-        if total_applications > 0:
-            st.bar_chart(
-                chart_df,
-                x="Status",
-                y="Count"
-            )
-        else:
-            st.info("Add your first application to see your progress chart.")
-
-        st.divider()
-
-        # Recent applications
-        st.subheader("📋 Recent Applications")
-
-        if applications:
-
-            recent_applications = applications[-5:][::-1]
-
-            for app in recent_applications:
-
-                st.write(
-                    "**Company:**",
-                    app.get("company_name", "Unknown")
+                st.warning(
+                    "No recognized skills found. "
+                    "Please check whether your PDF contains readable text."
                 )
-
-                st.write(
-                    "**Role:**",
-                    app.get("internship_role", "Not specified")
-                )
-
-                st.write(
-                    "**Status:**",
-                    app.get("status", "Not specified")
-                )
-
-                st.divider()
 
         else:
-            st.info("No applications found yet.")
-
-        # Preparation checklist
-        st.subheader("🎯 Career Preparation Checklist")
-
-        if "career_tasks" not in st.session_state:
-            st.session_state.career_tasks = {
-                "Learn Python": False,
-                "Practise SQL": False,
-                "Complete a project": False,
-                "Prepare my resume": False,
-                "Practise mock interviews": False
-            }
-
-        for task in st.session_state.career_tasks:
-
-            st.session_state.career_tasks[task] = st.checkbox(
-                task,
-                value=st.session_state.career_tasks[task],
-                key="progress_" + task
+            st.warning(
+                "Could not extract text. Please upload a text-based PDF."
             )
 
-        completed = sum(st.session_state.career_tasks.values())
-        total_tasks = len(st.session_state.career_tasks)
 
-        progress = completed / total_tasks
+elif page == "Skill-Based Recommendations":
 
-        st.progress(progress)
+    st.title("🎯 Skill-Based Internship Recommendations")
+    st.write("Internships recommended automatically using your saved profile skills.")
 
-        st.write(
-            f"Career preparation progress: {completed}/{total_tasks} tasks completed"
-        )
+    # Get skills from saved Internship Profile
+    saved_skills = internship_profile.get("skills") or []
 
-        st.success("Your progress dashboard is ready!")
+    if not saved_skills:
+        st.warning("No skills found. Please add your skills in My Profile first.")
 
-    except Exception as e:
-        st.error(f"Could not load dashboard: {e}")
+    else:
+        st.subheader("💡 Your Saved Skills")
+        st.write(", ".join(saved_skills))
 
+        st.markdown("---")
+        st.subheader("🔍 Internships Matching Your Skills")
 
-elif page == "AI Study Planner":
-
-    import json
-
-    st.title("📚 AI Study Planner")
-    st.write(
-        "Create a personalized study schedule "
-        "for your career and placement preparation."
-    )
-
-    # Student details
-    career_goal = st.selectbox(
-        "Select your career goal",
-        [
-            "Software Developer",
-            "AI / ML Engineer",
-            "Data Scientist",
-            "Data Analyst",
-            "Web Developer",
-            "Not sure yet"
-        ]
-    )
-
-    current_level = st.selectbox(
-        "Your current level",
-        ["Beginner", "Intermediate", "Advanced"]
-    )
-
-    subjects = st.text_input(
-        "What do you want to learn?",
-        placeholder="Python, Java, DSA, SQL, Machine Learning"
-    )
-
-    study_hours = st.selectbox(
-        "Daily study time",
-        ["1 hour", "2 hours", "3 hours", "4 hours", "5 hours"]
-    )
-
-    duration = st.selectbox(
-        "Study plan duration",
-        ["7 days", "14 days", "30 days"]
-    )
-
-    if "study_plan" not in st.session_state:
-        st.session_state.study_plan = []
-
-    if "study_plan_version" not in st.session_state:
-        st.session_state.study_plan_version = 0
-
-    if st.button("Generate My Study Plan"):
-
-        if not subjects.strip():
-            st.warning("Please enter the subjects you want to learn.")
-
-        else:
-            with st.spinner("AI is creating your study plan..."):
-
-                try:
-                    client = Groq(
-                        api_key=st.secrets["GROQ_API_KEY"]
-                    )
-
-                    prompt = f"""
-You are an expert student study planner.
-
-Create a practical study plan for this student.
-
-Career Goal: {career_goal}
-Current Level: {current_level}
-Subjects: {subjects}
-Daily Study Time: {study_hours}
-Duration: {duration}
-
-Create a daily schedule with realistic learning tasks.
-
-Return ONLY valid JSON in this format:
-
-{{
-    "plan_title": "Personalized Study Plan",
-    "tasks": [
-        {{
-            "day": "Day 1",
-            "topic": "Python Basics",
-            "activity": "Learn variables and data types",
-            "duration": "1 hour"
-        }}
-    ]
-}}
-
-Generate tasks covering the entire requested duration.
-Use simple English.
-Include coding practice and revision.
-Do not create unrealistic workloads.
-"""
-
-                    response = client.chat.completions.create(
-                        model="openai/gpt-oss-20b",
-                        messages=[
-                            {
-                                "role": "user",
-                                "content": prompt
-                            }
-                        ],
-                        temperature=0.4
-                    )
-
-                    ai_response = (
-                        response.choices[0].message.content
-                    )
-
-                    start = ai_response.find("{")
-                    end = ai_response.rfind("}") + 1
-
-                    if start == -1 or end == 0:
-                        raise ValueError("Invalid AI response.")
-
-                    plan_data = json.loads(
-                        ai_response[start:end]
-                    )
-
-                    tasks = plan_data.get("tasks", [])
-
-                    if not isinstance(tasks, list) or not tasks:
-                        raise ValueError("No study tasks were generated.")
-
-                    st.session_state.study_plan = tasks
-                    st.session_state.study_plan_title = (
-                        plan_data.get("plan_title", "My Study Plan")
-                    )
-
-                    st.session_state.study_plan_version += 1
-
-                    st.success("Your study plan is ready!")
-
-                except Exception as e:
-                    st.error(f"Could not generate study plan: {e}")
-
-    # Display generated plan
-    if st.session_state.study_plan:
-
-        st.divider()
-
-        st.subheader(
-            "🎯 " + st.session_state.get(
-                "study_plan_title", "My Study Plan"
-            )
-        )
-
-        completed = 0
-        total = len(st.session_state.study_plan)
-
-        for index, task in enumerate(st.session_state.study_plan):
-
-            st.markdown(
-                f"### {task.get('day', 'Day ' + str(index + 1))}"
+        try:
+            response = (
+                supabase.table("internships")
+                .select("*")
+                .execute()
             )
 
-            st.write("**Topic:**", task.get("topic", "Not specified"))
+            internships = response.data or []
+            matches = []
 
-            st.write(
-                "**Activity:**",
-                task.get("activity", "Not specified")
+            for internship in internships:
+
+                internship_text = (
+                    str(internship.get("role", "")) + " " +
+                    str(internship.get("skills", "")) + " " +
+                    str(internship.get("company_name", ""))
+                ).lower()
+
+                matched_skills = [
+                    skill for skill in saved_skills
+                    if skill.lower().strip() in internship_text
+                ]
+
+                if matched_skills:
+                    percentage = round(
+                        len(matched_skills) / len(saved_skills) * 100
+                    )
+
+                    matches.append(
+                        (internship, matched_skills, percentage)
+                    )
+
+            # Sort highest matching percentage first
+            matches.sort(
+                key=lambda item: item[2],
+                reverse=True
             )
 
-            st.write(
-                "**Duration:**",
-                task.get("duration", "Not specified")
-            )
+            if not internships:
+                st.info("No internships are available in the database yet.")
 
-            is_done = st.checkbox(
-                "Mark as completed",
-                key=(
-                    f"study_{st.session_state.study_plan_version}_{index}"
+            elif not matches:
+                st.info(
+                    "No internships currently match your saved skills. "
+                    "Try adding more internships or updating your profile skills."
                 )
-            )
 
-            if is_done:
-                completed += 1
+            else:
+                st.success(
+                    f"Found {len(matches)} matching internships!"
+                )
 
-            st.divider()
+                for internship, matched_skills, percentage in matches:
 
-        st.subheader("📊 Your Study Progress")
+                    with st.container(border=True):
 
-        progress = completed / total if total else 0
+                        st.subheader(
+                            internship.get("role", "Internship")
+                        )
 
-        st.progress(progress)
+                        st.write(
+                            "🏢 Company:",
+                            internship.get("company_name", "Not specified")
+                        )
 
-        st.write(
-            f"Completed: {completed} / {total} tasks"
-        )
+                        st.write(
+                            "📍 Location:",
+                            internship.get("location", "Not specified")
+                        )
 
-        if completed == total:
-            st.success("🎉 Congratulations! You completed your study plan!")
+                        st.write(
+                            "💡 Matching Skills:",
+                            ", ".join(matched_skills)
+                        )
 
+                        st.progress(percentage / 100)
+
+                        st.write(f"**Skill Match: {percentage}%**")
+
+                        apply_url = internship.get("apply_url")
+
+                        if apply_url:
+                            st.link_button("Apply Now ↗", apply_url)
+
+        except Exception as e:
+            st.error(f"Unable to generate recommendations: {e}")
 
 
 elif page == "Add Internship":
@@ -1392,164 +927,6 @@ elif page == "Add Internship":
 
                 except Exception as e:
                     st.error(f"Unable to save internship: {e}")
-
-
-
-elif page == "Application Tracker":
-
-    st.title("📋 Application Tracker")
-    st.write("Manage and track your internship applications.")
-
-    st.markdown("---")
-
-    # Add new application
-    st.subheader("➕ Add New Application")
-
-    with st.form("application_form"):
-
-        student_name = st.text_input("Student Name")
-
-        company_name = st.text_input("Company Name")
-
-        internship_role = st.text_input("Internship Role")
-
-        status = st.selectbox(
-            "Application Status",
-            ["Applied", "Interview", "Selected", "Rejected"]
-        )
-
-        notes = st.text_area("Notes")
-
-        submit = st.form_submit_button(
-            "Save Application",
-            use_container_width=True
-        )
-
-        if submit:
-
-            if not student_name.strip() or not company_name.strip() or not internship_role.strip():
-                st.error("Please fill all required fields.")
-
-            else:
-
-                application_data = {
-                    "student_name": student_name.strip(),
-                    "company_name": company_name.strip(),
-                    "internship_role": internship_role.strip(),
-                    "status": status,
-                    "notes": notes.strip()
-                }
-
-                try:
-                    supabase.table("applications").insert(
-                        application_data
-                    ).execute()
-
-                    st.success("Application saved successfully!")
-                    st.rerun()
-
-                except Exception as e:
-                    st.error(f"Unable to save application: {e}")
-
-    st.markdown("---")
-
-    # Display applications
-    st.subheader("📑 My Applications")
-
-    try:
-        response = supabase.table("applications").select("*").order(
-            "created_at", desc=True
-        ).execute()
-
-        application_list = response.data
-
-        if application_list:
-
-            st.write(f"Total Applications: {len(application_list)}")
-
-            for app in application_list:
-
-                app_id = app["id"]
-
-                with st.container(border=True):
-
-                    st.subheader(
-                        f"🏢 {app['company_name']}"
-                    )
-
-                    st.write("Student:", app["student_name"])
-                    st.write("Role:", app["internship_role"])
-
-                    st.write(
-                        "Applied Date:",
-                        app.get("application_date") or "Not available"
-                    )
-
-                    st.write(
-                        "Current Status:",
-                        app.get("status") or "Applied"
-                    )
-
-                    st.write(
-                        "Notes:",
-                        app.get("notes") or "No notes"
-                    )
-
-                    new_status = st.selectbox(
-                        "Update Application Status",
-                        ["Applied", "Interview", "Selected", "Rejected"],
-                        index=[
-                            "Applied", "Interview",
-                            "Selected", "Rejected"
-                        ].index(
-                            app.get("status")
-                            if app.get("status") in [
-                                "Applied", "Interview",
-                                "Selected", "Rejected"
-                            ] else "Applied"
-                        ),
-                        key=f"status_{app_id}"
-                    )
-
-                    col1, col2 = st.columns(2)
-
-                    with col1:
-                        if st.button(
-                            "Update Status",
-                            key=f"update_{app_id}"
-                        ):
-                            try:
-                                supabase.table("applications").update(
-                                    {"status": new_status}
-                                ).eq("id", app_id).execute()
-
-                                st.success("Status updated!")
-                                st.rerun()
-
-                            except Exception as e:
-                                st.error(f"Update failed: {e}")
-
-                    with col2:
-                        if st.button(
-                            "Delete",
-                            key=f"delete_{app_id}"
-                        ):
-                            try:
-                                supabase.table("applications").delete().eq(
-                                    "id", app_id
-                                ).execute()
-
-                                st.success("Application deleted!")
-                                st.rerun()
-
-                            except Exception as e:
-                                st.error(f"Delete failed: {e}")
-
-        else:
-            st.info("No applications found. Add your first application!")
-
-    except Exception as e:
-        st.error(f"Unable to load applications: {e}")
 
 
 elif page == "AI Assistant":
